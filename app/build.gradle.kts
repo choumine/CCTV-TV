@@ -3,6 +3,11 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val geckoViewVersion = "143.0.20251003115653"
+val compatAbi = (project.findProperty("compatAbi") as? String)
+    ?.takeIf { it.isNotBlank() }
+    ?: "armeabi-v7a"
+
 android {
     namespace = "com.cctv.tv"
     compileSdk = 35
@@ -11,10 +16,20 @@ android {
         applicationId = "com.cctv.tv"
         minSdk = 21
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    flavorDimensions += "engine"
+    productFlavors {
+        create("lite") {
+            dimension = "engine"
+        }
+        create("compat") {
+            dimension = "engine"
+        }
     }
 
     signingConfigs {
@@ -49,10 +64,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
     buildFeatures {
         viewBinding = true
     }
@@ -62,11 +73,19 @@ android {
     }
 }
 
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("io.coil-kt:coil:2.7.0")
+
+    "compatImplementation"("org.mozilla.geckoview:geckoview-$compatAbi:$geckoViewVersion")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

@@ -7,9 +7,9 @@
     android:background="@color/tv_black"
     android:keepScreenOn="true">
 
-    <!-- Fullscreen Live Video WebView -->
-    <WebView
-        android:id="@+id/playerWebView"
+    <!-- Fullscreen Live Video Host (WebView in lite flavor / GeckoView in compat flavor) -->
+    <FrameLayout
+        android:id="@+id/playerHostContainer"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:background="@color/tv_black"

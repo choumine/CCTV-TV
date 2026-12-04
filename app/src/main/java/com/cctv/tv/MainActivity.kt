@@ -19,8 +19,10 @@ import com.cctv.tv.databinding.ActivityMainBinding
 import com.cctv.tv.model.ChannelCategory
 import com.cctv.tv.model.QualityOption
 import com.cctv.tv.model.TvChannel
-import com.cctv.tv.player.LivePlayerWebViewController
+import com.cctv.tv.player.LivePlayerController
+import com.cctv.tv.player.PlatformPlayerFactory
 import com.cctv.tv.player.PlaybackState
+import com.cctv.tv.player.PlayerCallbacks
 import com.cctv.tv.ui.ChannelListAdapter
 import com.cctv.tv.ui.ChannelNavigator
 import com.cctv.tv.ui.QualityListAdapter
@@ -28,7 +30,7 @@ import com.cctv.tv.ui.QualityListAdapter
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
-    private lateinit var playerController: LivePlayerWebViewController
+    private lateinit var playerController: LivePlayerController
     private lateinit var channelAdapter: ChannelListAdapter
     private lateinit var channelLayoutManager: LinearLayoutManager
     private lateinit var qualityAdapter: QualityListAdapter
@@ -115,23 +117,26 @@ class MainActivity : AppCompatActivity() {
         activeQualityFn = savedFn
         currentQualityLabel = savedLabel.ifBlank { getString(R.string.default_quality_label) }
 
-        playerController = LivePlayerWebViewController(
-            webView = binding.playerWebView,
+        playerController = PlatformPlayerFactory.create(
+            context = this,
+            playerHostContainer = binding.playerHostContainer,
             fullscreenContainer = binding.fullscreenContainer,
             initialPreferredQualityFn = savedFn,
             initialPreferredQualityLabel = savedLabel,
-            onChannelsExtracted = { extracted ->
-                handleChannelsExtracted(extracted)
-            },
-            onNowPlayingUpdated = { pid, programTitle ->
-                handleNowPlayingUpdated(pid, programTitle)
-            },
-            onQualityStateChanged = { activeFn, activeLabel, options ->
-                handleQualityStateChanged(activeFn, activeLabel, options)
-            },
-            onStateChanged = { state, detail ->
-                handlePlaybackState(state, detail)
-            },
+            callbacks = PlayerCallbacks(
+                onChannelsExtracted = { extracted ->
+                    handleChannelsExtracted(extracted)
+                },
+                onNowPlayingUpdated = { pid, programTitle ->
+                    handleNowPlayingUpdated(pid, programTitle)
+                },
+                onQualityStateChanged = { activeFn, activeLabel, options ->
+                    handleQualityStateChanged(activeFn, activeLabel, options)
+                },
+                onStateChanged = { state, detail ->
+                    handlePlaybackState(state, detail)
+                },
+            ),
         )
     }
 
