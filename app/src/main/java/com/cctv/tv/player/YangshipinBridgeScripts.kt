@@ -41,11 +41,129 @@ object YangshipinBridgeScripts {
                 if (typeof window.__yspPendingQualityAt === 'undefined') window.__yspPendingQualityAt = 0;
                 if (typeof window.__yspLastQualityStateKey === 'undefined') window.__yspLastQualityStateKey = '';
 
+                var TV_HLS_CONFIG = {
+                    liveSyncDurationCount: 4,
+                    liveMaxLatencyDurationCount: 8,
+                    maxLiveSyncPlaybackRate: 1,
+                    maxBufferLength: 16,
+                    maxMaxBufferLength: 24,
+                    maxBufferSize: 12 * 1000 * 1000,
+                    backBufferLength: 4,
+                    liveBackBufferLength: 4,
+                    startFragPrefetch: true,
+                    maxBufferHole: 1.5,
+                    nudgeOnVideoHole: false,
+                    nudgeOffset: 0.25,
+                    nudgeMaxRetry: 1,
+                    highBufferWatchdogPeriod: 6,
+                    detectStallWithCurrentTimeMs: 3500,
+                    stretchShortVideoTrack: true,
+                    maxAudioFramesDrift: 4,
+                    enableWorker: false
+                };
+
+                function wrapHlsConstructor(OrigHls) {
+                    if (!OrigHls || typeof OrigHls !== 'function' || OrigHls.__yspTvWrapped) return OrigHls;
+                    try {
+                        if (OrigHls.DefaultConfig) {
+                            for (var k in TV_HLS_CONFIG) {
+                                if (Object.prototype.hasOwnProperty.call(TV_HLS_CONFIG, k)) {
+                                    OrigHls.DefaultConfig[k] = TV_HLS_CONFIG[k];
+                                }
+                            }
+                        }
+                    } catch (e) {}
+                    function PatchedHls(userConfig) {
+                        // Skip allocating a heavy 1080P hardware decoder when preferred quality (e.g. 540P) differs.
+                        try {
+                            if (typeof enforcePreferredQuality === 'function') {
+                                var now = Date.now();
+                                if (now - (window.__yspLastSkipHlsAt || 0) > 1500) {
+                                    var switched = enforcePreferredQuality();
+                                    if (switched) {
+                                        window.__yspLastSkipHlsAt = now;
+                                        return {
+                                            config: {},
+                                            attachMedia: function() {},
+                                            detachMedia: function() {},
+                                            loadSource: function() {},
+                                            startLoad: function() {},
+                                            stopLoad: function() {},
+                                            on: function() {},
+                                            off: function() {},
+                                            once: function() {},
+                                            destroy: function() {}
+                                        };
+                                    }
+                                }
+                            }
+                        } catch (e0) {}
+
+                        // Always release any prior Hls/MediaSource decoder before opening a new one (prevents low-RAM GPU OOM).
+                        if (window.__yspLastHls && typeof window.__yspLastHls.destroy === 'function') {
+                            try { window.__yspLastHls.destroy(); } catch (ePrev) {}
+                            window.__yspLastHls = null;
+                        }
+
+                        var merged = {};
+                        for (var k in TV_HLS_CONFIG) {
+                            if (Object.prototype.hasOwnProperty.call(TV_HLS_CONFIG, k)) {
+                                merged[k] = TV_HLS_CONFIG[k];
+                            }
+                        }
+                        if (userConfig && typeof userConfig === 'object') {
+                            for (var u in userConfig) {
+                                if (Object.prototype.hasOwnProperty.call(userConfig, u)) {
+                                    merged[u] = userConfig[u];
+                                }
+                            }
+                        }
+                        var inst = new OrigHls(merged);
+                        window.__yspLastHls = inst;
+                        return inst;
+                    }
+                    try {
+                        Object.setPrototypeOf(PatchedHls, OrigHls);
+                        PatchedHls.prototype = OrigHls.prototype;
+                        var props = Object.getOwnPropertyNames(OrigHls);
+                        for (var p = 0; p < props.length; p++) {
+                            var name = props[p];
+                            if (name === 'prototype' || name === 'length' || name === 'name' || name === 'arguments' || name === 'caller') continue;
+                            try {
+                                var desc = Object.getOwnPropertyDescriptor(OrigHls, name);
+                                if (desc) Object.defineProperty(PatchedHls, name, desc);
+                            } catch (e3) {}
+                        }
+                    } catch (e4) {}
+                    PatchedHls.__yspTvWrapped = true;
+                    return PatchedHls;
+                }
+
+                if (window.Hls) {
+                    window.Hls = wrapHlsConstructor(window.Hls);
+                } else if (!window.__yspHlsTrapInstalled) {
+                    window.__yspHlsTrapInstalled = true;
+                    var _capturedHls = undefined;
+                    try {
+                        Object.defineProperty(window, 'Hls', {
+                            configurable: true,
+                            enumerable: true,
+                            get: function() { return _capturedHls; },
+                            set: function(v) {
+                                _capturedHls = wrapHlsConstructor(v);
+                            }
+                        });
+                    } catch (e) {}
+                }
+
                 var STYLE_ID = 'ysp-tv-fullscreen-style';
                 if (!document.getElementById(STYLE_ID)) {
                     var style = document.createElement('style');
                     style.id = STYLE_ID;
                     style.textContent = [
+                        '*, *::before, *::after {',
+                        '  animation: none !important; transition: none !important;',
+                        '}',
                         'html, body, #app, .tv-home, .tv-home-list, .tv, .tv-main, .tv-main-con, .tv-main-con-l {',
                         '  margin: 0 !important; padding: 0 !important;',
                         '  width: 100vw !important; height: 100vh !important;',
@@ -57,7 +175,7 @@ object YangshipinBridgeScripts {
                         '.tv-main-con-r, .tv-zhan, .footer, footer, .el-message, .ant-message,',
                         '.tv-home-list > div:not(:first-child),',
                         '.y-full, .y-full-control, .y-full-bg, .video-status-tip,',
-                        '.volume-muted-tip-container, .loading.black-bg,',
+                        '.volume-muted-tip-container, .loading.black-bg, .loading-main, .pic-loading,',
                         '.vjs-control-bar, .vjs-big-play-button, .vjs-loading-spinner, .vjs-text-track-display {',
                         '  display: none !important; opacity: 0 !important; visibility: hidden !important; pointer-events: none !important;',
                         '}',
@@ -367,16 +485,46 @@ object YangshipinBridgeScripts {
                     return false;
                 }
 
+                function patchActiveHlsInstance() {
+                    try {
+                        if (window.Hls && !window.Hls.__yspTvWrapped) {
+                            window.Hls = wrapHlsConstructor(window.Hls);
+                        }
+                        var hls = window.__yspLastHls || null;
+                        if (!hls) {
+                            var vm = window.__yspFindTvVm ? window.__yspFindTvVm() : null;
+                            var player = vm && vm.${'$'}refs ? vm.${'$'}refs.player : null;
+                            hls = player && player.hls ? player.hls : null;
+                        }
+                        if (hls && hls.config && !hls.__yspTvPatched) {
+                            hls.__yspTvPatched = true;
+                            for (var k in TV_HLS_CONFIG) {
+                                if (Object.prototype.hasOwnProperty.call(TV_HLS_CONFIG, k)) {
+                                    hls.config[k] = TV_HLS_CONFIG[k];
+                                }
+                            }
+                        }
+                    } catch (e) {}
+                }
+
                 function enforceVideoFullscreen() {
+                    window.__yspTick = (window.__yspTick || 0) + 1;
+                    patchActiveHlsInstance();
                     pushChannelsIfReady();
-                    pushNowPlaying();
-                    var justSwitchedQuality = enforcePreferredQuality();
-                    if (checkVipOverlay()) return;
-                    if (checkPlayerRetryError()) return;
 
                     var video = document.querySelector('.tv-main-con-l-vid video')
                         || document.querySelector('video[id^="myvideo"]')
                         || document.querySelector('video');
+                    var isActivelyPlaying = !!(video && !video.paused && video.readyState >= 3 && video.videoWidth > 0 && window.__yspReportedGen === window.__yspGen);
+
+                    if (!isActivelyPlaying || (window.__yspTick % 8 === 0)) {
+                        pushNowPlaying();
+                    }
+                    var justSwitchedQuality = enforcePreferredQuality();
+                    if (!isActivelyPlaying) {
+                        if (checkVipOverlay()) return;
+                        if (checkPlayerRetryError()) return;
+                    }
                     if (!video) return;
 
                     video.controls = false;
